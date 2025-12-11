@@ -1,0 +1,22 @@
+FROM ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    build-essential cmake git libssl-dev libsodium-dev pkg-config wget curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp
+RUN git clone https://github.com/sogou/workflow.git && \
+    cd workflow && mkdir build && cd build && \
+    cmake .. && make -j$(nproc) && make install && ldconfig && \
+    rm -rf /tmp/workflow
+
+WORKDIR /app
+COPY include/ src/ test/ CMakeLists.txt ./
+
+RUN mkdir -p build && cd build && \
+    cmake .. && make -j$(nproc) && make cdn
+
+EXPOSE 8000
+WORKDIR /app/build
+CMD ["./test/cdn"]

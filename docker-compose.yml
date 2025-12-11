@@ -1,0 +1,91 @@
+networks:
+  preacher-net:
+    driver: bridge
+
+services:
+  preacher-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.origin
+    container_name: preacher-server
+    networks:
+      - preacher-net
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./test/share/cert:/test/share/cert:ro
+      - ./test/server.pem:/test/server.pem:ro
+    working_dir: /app/build
+    command: ./test/server
+    healthcheck:
+      test: ["CMD-SHELL", "curl -k https://localhost:8080 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  preacher-cdn:
+    build:
+      context: .
+      dockerfile: Dockerfile.cdn
+    container_name: preacher-cdn
+    networks:
+      - preacher-net
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./test/share/cert:/test/share/cert:ro
+    working_dir: /app/build
+    command: ./test/cdn
+    healthcheck:
+      test: ["CMD-SHELL", "curl -k https://localhost:8000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    depends_on:
+      preacher-server:
+        condition: service_healthy
+
+  preacher-web:
+    image: nginx:alpine
+    container_name: preacher-web
+    networks:
+      - preacher-net
+    ports:
+      - "8888:80"
+    volumes:
+      - ./test/share/static:/usr/share/nginx/html:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - preacher-cdn
+      - preacher-server
+    restart: unless-stopped
+
+  duohash-cdn:
+    build: .
+    container_name: duohash-cdn
+    networks:
+      - preacher-net
+    ports:
+      - "9000:8000"
+    working_dir: /app/build/test
+    command: ./hash-cdn
+    restart: unless-stopped
+    depends_on:
+      - duohash-server
+    profiles:
+      - duohash
+
+  duohash-server:
+    build: .
+    container_name: duohash-server
+    networks:
+      - preacher-net
+    ports:
+      - "9080:8080"
+    working_dir: /app/build/test
+    command: ./hash-server
+    restart: unless-stopped
+    profiles:
+      - duohash
